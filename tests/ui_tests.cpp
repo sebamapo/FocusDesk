@@ -20,6 +20,7 @@
 #include <QScopeGuard>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <wtsapi32.h>
 #endif
 #include <QComboBox>
 #include <QDialog>
@@ -53,6 +54,33 @@ public:
 class UiTests final : public QObject {
     Q_OBJECT
 private slots:
+    void threeHoursAwayShowsOneQuestionWithTheEntireDuration(){
+        QTemporaryDir dir;QVERIFY(dir.isValid());Controller c(dir.path(),true);MainWindow w(c,true);w.show();QTRY_VERIFY_WITH_TIMEOUT(c.ready(),5000);c.settings().setValue("idleMinutes",15);
+        const auto start=QDateTime::currentMSecsSinceEpoch();c.observationStart_=start;QSignalSpy begun(&c,&Controller::requestIdleBegin),ended(&c,&Controller::requestIdleEnd),returned(&c,&Controller::idleReturned),saved(&c,&Controller::idleSaved);
+        focusdesk::Observation observation;observation.state="active";observation.idleMs=15*60000LL;c.observe_=[&]{return observation;};QVERIFY(c.processIdle(observation,start+observation.idleMs));QCOMPARE(begun.size(),1);
+        for(int n=1;n<=12;++n){observation.idleMs=n*15*60000LL;QVERIFY(c.processIdle(observation,start+observation.idleMs));QVERIFY(c.idleActive());QCOMPARE(ended.size(),0);}
+        // A background raw-input notification does not establish that the user returned.
+        emit c.platform().inputReturned(start+observation.idleMs);QVERIFY(c.idleActive());QCOMPARE(ended.size(),0);QCOMPARE(returned.size(),0);QVERIFY(!w.findChild<QDialog*>("idleReturnDialog"));
+        observation.state="locked";observation.idleMs=0;emit c.platform().inputReturned(start+3*60*60000LL);QVERIFY(c.idleActive());QCOMPARE(ended.size(),0);
+        observation.state="active";observation.idleMs=0;QVERIFY(c.processIdle(observation,start+3*60*60000LL));QVERIFY(!c.idleActive());QCOMPARE(ended.size(),1);
+        QTRY_COMPARE(returned.size(),1);auto block=qvariant_cast<focusdesk::IdleBlock>(returned.first().first());QCOMPARE(block.end-block.start,3*60*60000LL);
+        QTRY_VERIFY(w.findChild<QDialog*>("idleReturnDialog"));auto dialog=w.findChild<QDialog*>("idleReturnDialog");auto duration=dialog->findChild<QLabel*>("idleBlockDuration");QVERIFY(duration);QVERIFY(duration->text().contains("03:00:00"));
+        dialog->findChild<QComboBox*>("idleCategory")->setCurrentIndex(0);dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save)->click();QTRY_COMPARE(saved.size(),1);QTRY_VERIFY(!QApplication::activeModalWidget());QCOMPARE(returned.size(),1);c.shutdown();
+    }
+    void laterDoesNotReplayAnOlderAbsenceWhenAnotherOneEnds(){
+        QTemporaryDir dir;QVERIFY(dir.isValid());Controller c(dir.path(),true);MainWindow w(c,true);w.show();QTRY_VERIFY_WITH_TIMEOUT(c.ready(),5000);QSignalSpy returned(&c,&Controller::idleReturned);
+        auto now=QDateTime::currentMSecsSinceEpoch();emit c.requestIdleBegin({"first-away",now-7200000,0},now-6300000);emit c.requestIdleEnd("first-away",now-3600000);
+        QTRY_COMPARE(returned.size(),1);QTRY_VERIFY(QApplication::activeModalWidget());auto first=qobject_cast<QDialog*>(QApplication::activeModalWidget());QVERIFY(first);first->reject();QTRY_VERIFY(!QApplication::activeModalWidget());QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        emit c.requestIdleBegin({"second-away",now-1800000,0},now-900000);emit c.requestIdleEnd("second-away",now);
+        QTRY_COMPARE(returned.size(),2);QCOMPARE(qvariant_cast<focusdesk::IdleBlock>(returned.last().first()).id,QString("second-away"));QTRY_VERIFY(QApplication::activeModalWidget());qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject();QTest::qWait(600);QVERIFY(!QApplication::activeModalWidget());QCOMPARE(returned.size(),2);c.shutdown();
+    }
+    void rawInputWhileLockedOrSuspendedDoesNotEndAnAbsence(){
+#ifdef Q_OS_WIN
+        PlatformServices platform;QSignalSpy returned(&platform,&PlatformServices::inputReturned);platform.watchForReturn(true);qintptr result=0;MSG msg{};msg.message=WM_WTSSESSION_CHANGE;msg.wParam=WTS_SESSION_LOCK;platform.nativeEventFilter({},&msg,&result);msg.message=WM_INPUT;platform.nativeEventFilter({},&msg,&result);QCOMPARE(returned.size(),0);
+        msg.message=WM_WTSSESSION_CHANGE;msg.wParam=WTS_SESSION_UNLOCK;platform.nativeEventFilter({},&msg,&result);msg.message=WM_POWERBROADCAST;msg.wParam=PBT_APMSUSPEND;platform.nativeEventFilter({},&msg,&result);msg.message=WM_INPUT;platform.nativeEventFilter({},&msg,&result);QCOMPARE(returned.size(),0);
+        msg.message=WM_POWERBROADCAST;msg.wParam=PBT_APMRESUMEAUTOMATIC;platform.nativeEventFilter({},&msg,&result);msg.message=WM_INPUT;platform.nativeEventFilter({},&msg,&result);QCOMPARE(returned.size(),1);
+#endif
+    }
     void blockRetriesWhilePopupIsOptionalAndPersonalized(){
         QTemporaryDir dir;QVERIFY(dir.isValid());Controller c(dir.path(),true);QTRY_VERIFY_WITH_TIMEOUT(c.ready(),5000);
         c.assignCategory("game.exe","Game",3);QTRY_VERIFY(c.ruleCache_.contains("game.exe"));

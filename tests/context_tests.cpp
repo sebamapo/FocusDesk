@@ -16,6 +16,24 @@ class ContextTests final:public QObject{
  Q_OBJECT
 private slots:
  void initTestCase(){qRegisterMetaType<RuleSet>();qRegisterMetaType<TitleRule>();qRegisterMetaType<IdleBlock>();qRegisterMetaType<Session>();qRegisterMetaType<QVector<Session>>();qRegisterMetaType<ActivityReport>();qRegisterMetaType<Snapshot>();}
+ void threeHoursIdleIsOneWholeRecordAndOlderPendingBlocksDoNotRepeat(){
+  QTemporaryDir dir;QVERIFY(dir.isValid());auto path=dir.path()+"/idle.sqlite";LocalRepository repo(path);QSignalSpy returned(&repo,&LocalRepository::idleReturned),saved(&repo,&LocalRepository::idleSaved),errors(&repo,&LocalRepository::error);repo.open();
+  repo.beginIdle({"earlier-pending",1000,0},1500);repo.endIdle("earlier-pending",2000);QCOMPARE(returned.size(),1);returned.clear();
+  constexpr qint64 start=10000000,quarter=15*60000LL,total=3*60*60000LL;
+  repo.beginIdle({"three-hours",start,0},start+quarter);
+  for(int n=1;n<=12;++n){repo.touchIdle("three-hours",start+n*quarter);QCOMPARE(returned.size(),0);}
+  repo.endIdle("three-hours",start+total);QCOMPARE(returned.size(),1);auto block=qvariant_cast<IdleBlock>(returned.first().first());QCOMPARE(block.id,QString("three-hours"));QCOMPARE(block.start,start);QCOMPARE(block.end-block.start,total);
+  repo.endIdle("three-hours",start+total+1000);QCOMPARE(returned.size(),1);
+  repo.classifyIdle(block.id,5);QCOMPARE(saved.size(),1);QCOMPARE(errors.size(),0);
+  const auto connection=QString("idle-three-hours-%1").arg(quintptr(this));
+  {auto db=QSqlDatabase::addDatabase("QSQLITE",connection);db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);QVERIFY(q.exec("SELECT COUNT(*),SUM(elapsed),MIN(start),MAX(end) FROM activity WHERE idle_block_id='three-hours' AND source='manual_idle'"));QVERIFY(q.next());QCOMPARE(q.value(0).toInt(),1);QCOMPARE(q.value(1).toLongLong(),total);QCOMPARE(q.value(2).toLongLong(),start);QCOMPARE(q.value(3).toLongLong(),start+total);q.finish();db.close();}QSqlDatabase::removeDatabase(connection);
+  returned.clear();repo.loadPendingIdle();QCOMPARE(returned.size(),1);QCOMPARE(qvariant_cast<IdleBlock>(returned.first().first()).id,QString("earlier-pending"));
+ }
+ void deferredIdleHistorySurvivesRestartWithoutAutomaticQuestions(){
+  QTemporaryDir dir;QVERIFY(dir.isValid());auto path=dir.path()+"/deferred.sqlite";
+  {LocalRepository repo(path);repo.open();for(int n=0;n<12;++n){auto id=QString("legacy-%1").arg(n);repo.beginIdle({id,1000+n*900000LL,0},1000+(n+1)*900000LL);repo.endIdle(id,1000+(n+1)*900000LL);}}
+  LocalRepository reopened(path);QSignalSpy returned(&reopened,&LocalRepository::idleReturned);reopened.open();QCOMPARE(returned.size(),0);reopened.loadPendingIdle();QCOMPARE(returned.size(),12);
+ }
  void titleRulesAreValidatedAndContextSurvivesRuleDeletion(){
   QTemporaryDir dir(QDir::currentPath()+"/context-test-XXXXXX");QVERIFY(dir.isValid());LocalRepository repo(dir.path()+"/db.sqlite");QSignalSpy rules(&repo,&LocalRepository::rulesChanged),errors(&repo,&LocalRepository::error),invalid(&repo,&LocalRepository::ruleError),reports(&repo,&LocalRepository::activityReport);repo.open();QCOMPARE(errors.size(),0);
   TitleRule rule{0,"chrome.exe","*Docs*","wildcard",50,1,true};QVERIFY(titleExpression(rule).match("C++ Docs / Guide").hasMatch());QVERIFY(!titleExpression(rule).match("Video").hasMatch());QVERIFY(titleExecutableMatches(rule.executable,"c:/browser/chrome.exe"));repo.saveTitleRule(rule);auto state=qvariant_cast<RuleSet>(rules.last().at(0));QCOMPARE(state.titles.size(),1);rule=state.titles.first();

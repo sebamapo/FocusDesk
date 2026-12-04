@@ -34,7 +34,7 @@ int main(int argc,char** argv) {
 #endif
     QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication app(argc,argv);app.setApplicationName("FocusDesk");app.setApplicationVersion("0.9.1");app.setOrganizationName("FocusDesk");
+    QApplication app(argc,argv);app.setApplicationName("FocusDesk");app.setApplicationVersion("0.9.2");app.setOrganizationName("FocusDesk");
     app.setWindowIcon(QIcon(":/icons/focusdesk.ico"));
     QCommandLineParser parser;parser.setSingleDashWordOptionMode(QCommandLineParser::ParseAsLongOptions);parser.setApplicationDescription("Local desktop activity tracking and focus sessions.");parser.addHelpOption();parser.addVersionOption();
     parser.addOption({"Embedding","Windows COM activation flag."});

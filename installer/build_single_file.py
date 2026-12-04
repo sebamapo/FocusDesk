@@ -16,6 +16,7 @@ parser.add_argument('--output', required=True, type=Path)
 parser.add_argument('--build-dir', required=True, type=Path)
 parser.add_argument('--crt-dir', required=True, type=Path)
 parser.add_argument('--reuse-cab', action='store_true', help='Reuse an existing cabinet only when its complete file manifest matches')
+parser.add_argument('--compression', choices=['mszip', 'lzx'], default='mszip', help='MSZIP builds quickly; LZX produces a smaller file')
 args = parser.parse_args()
 package, output, build, crt = (p.resolve() for p in (args.package, args.output, args.build_dir, args.crt_dir))
 source = Path(__file__).resolve().parent
@@ -44,9 +45,11 @@ for p, relative in files:
 manifest_text = '\n'.join(manifest) + '\n'
 reuse = args.reuse_cab and (build / 'payload.cab').is_file() and (build / 'files.sha256').is_file() and (build / 'files.sha256').read_text(encoding='utf-8') == manifest_text
 (build / 'files.sha256').write_text(manifest_text, encoding='utf-8', newline='\n')
-build_id = '0.9.1-' + hashlib.sha256(manifest_text.encode()).hexdigest()[:16]
+build_id = '0.9.2-' + hashlib.sha256(manifest_text.encode()).hexdigest()[:16]
 (build / 'single_file_build.h').write_text('#define FOCUSDESK_SINGLE_FILE_ID L"' + build_id + '"\n', encoding='ascii')
-ddf = ['.OPTION EXPLICIT', '.Set Cabinet=on', '.Set Compress=on', '.Set CompressionType=LZX', '.Set CompressionMemory=21', '.Set CabinetNameTemplate=payload.cab', '.Set DiskDirectoryTemplate=.', '.Set MaxDiskSize=0', '.Set MaxCabinetSize=0', '.Set FolderSizeThreshold=0', '.Set CabinetFileCountThreshold=0', '.Set FolderFileCountThreshold=0']
+ddf = ['.OPTION EXPLICIT', '.Set Cabinet=on', '.Set Compress=on', '.Set CompressionType=' + args.compression.upper(), '.Set CabinetNameTemplate=payload.cab', '.Set DiskDirectoryTemplate=.', '.Set MaxDiskSize=0', '.Set MaxCabinetSize=0', '.Set FolderSizeThreshold=0', '.Set CabinetFileCountThreshold=0', '.Set FolderFileCountThreshold=0']
+if args.compression == 'lzx':
+    ddf.append('.Set CompressionMemory=21')
 for _, relative in files:
     ddf.append('"' + str(payload / relative) + '" "' + str(relative) + '"')
 (build / 'payload.ddf').write_text('\n'.join(ddf) + '\n', encoding='ascii')
@@ -61,12 +64,12 @@ rc = '\n'.join([
     '101 RCDATA "' + rcpath(build / 'payload.cab') + '"',
     '102 RCDATA "' + rcpath(build / 'files.sha256') + '"',
     '1 24 "' + rcpath(source / 'single_file.manifest') + '"',
-    '1 VERSIONINFO FILEVERSION 0,9,1,0 PRODUCTVERSION 0,9,1,0 FILEOS 0x40004 FILETYPE 1',
+    '1 VERSIONINFO FILEVERSION 0,9,2,0 PRODUCTVERSION 0,9,2,0 FILEOS 0x40004 FILETYPE 1',
     'BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN',
     'VALUE "FileDescription", "FocusDesk Single File\\0"',
-    'VALUE "FileVersion", "0.9.1\\0"',
+    'VALUE "FileVersion", "0.9.2\\0"',
     'VALUE "ProductName", "FocusDesk\\0"',
-    'VALUE "ProductVersion", "0.9.1\\0"',
+    'VALUE "ProductVersion", "0.9.2\\0"',
     'END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END',
 ])
 (build / 'single_file.rc').write_text(rc + '\n', encoding='ascii')

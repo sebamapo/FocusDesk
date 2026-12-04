@@ -25,7 +25,17 @@ void LocalRepository::beginIdle(IdleBlock block,qint64 observedAt){
     q.finish();if(!db_.commit()){emit error(db_.lastError().text());return;}rollback.dismiss();emit activityChanged();
 }
 void LocalRepository::touchIdle(QString id,qint64 time){QSqlQuery q(db_);q.prepare("UPDATE idle_blocks SET last_seen=MAX(last_seen,?) WHERE id=? AND status='open'");q.addBindValue(time);q.addBindValue(id);q.exec();}
-void LocalRepository::endIdle(QString id,qint64 time){QSqlQuery q(db_);q.prepare("UPDATE idle_blocks SET end=MAX(start,?),last_seen=?,status='pending' WHERE id=? AND status='open'");q.addBindValue(time);q.addBindValue(time);q.addBindValue(id);if(!q.exec()){emit reportError(q.lastError().text());return;}if(q.numRowsAffected()){q.finish();loadPendingIdle();}}
+void LocalRepository::endIdle(QString id,qint64 time){
+    QSqlQuery q(db_);q.prepare("UPDATE idle_blocks SET end=MAX(start,?),last_seen=?,status='pending' WHERE id=? AND status='open'");q.addBindValue(time);q.addBindValue(time);q.addBindValue(id);
+    if(!q.exec()){emit reportError(q.lastError().text());return;}
+    if(!q.numRowsAffected())return;
+    q.finish();
+    // Automatically ask only about the absence that just ended. Older pending
+    // blocks remain available through the explicit Classify pending blocks action.
+    q.prepare("SELECT id,start,end FROM idle_blocks WHERE id=? AND status='pending' AND end>start");q.addBindValue(id);
+    if(!q.exec()){emit reportError(q.lastError().text());return;}
+    if(q.next())emit idleReturned({q.value(0).toString(),q.value(1).toLongLong(),q.value(2).toLongLong()});
+}
 void LocalRepository::loadPendingIdle(){QSqlQuery q(db_);if(q.exec("SELECT id,start,end FROM idle_blocks WHERE status='pending' AND end>start ORDER BY start LIMIT 100"))while(q.next())emit idleReturned({q.value(0).toString(),q.value(1).toLongLong(),q.value(2).toLongLong()});}
 void LocalRepository::classifyIdle(QString id,qint64 category){
     if(!db_.transaction()){emit ruleError(db_.lastError().text());return;}auto rollback=qScopeGuard([this]{db_.rollback();});QSqlQuery q(db_);q.prepare("SELECT b.start,b.end,c.name FROM idle_blocks b JOIN categories c ON c.id=? WHERE b.id=? AND b.status='pending' AND b.end>b.start");q.addBindValue(category);q.addBindValue(id);if(!q.exec()||!q.next()){emit ruleError("Select a category and a valid pending block.");return;}

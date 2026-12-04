@@ -1,6 +1,6 @@
-#define AppVersion "0.9.1"
+#define AppVersion "0.9.2"
 #ifndef AppSource
-  #define AppSource SourcePath + "..\..\FocusDesk-0.9.1"
+  #define AppSource SourcePath + "..\..\FocusDesk-0.9.2"
 #endif
 [Setup]
 AppId={{8D1E4A8C-E012-4FC4-9FE3-8B1B57DFBD32}

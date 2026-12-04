@@ -75,7 +75,7 @@ bool PlatformServices::intervene(const focusdesk::Observation& observed,bool clo
 bool PlatformServices::nativeEventFilter(const QByteArray&, void* data, qintptr*) {
 #ifdef Q_OS_WIN
     auto msg = static_cast<MSG*>(data);
-    if(msg->message==WM_INPUT&&watchReturn_){
+    if(msg->message==WM_INPUT&&watchReturn_&&!locked_&&!suspended_){
         // No key code, mouse coordinates or raw payload is read or retained.
         watchReturn_=false;emit inputReturned(QDateTime::currentMSecsSinceEpoch());
     }

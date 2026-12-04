@@ -50,7 +50,15 @@ Controller::Controller(QString dataDirectory, bool preview, QObject* parent)
     connect(repository_,&LocalRepository::deepContextRequested,this,&Controller::deepContextRequested);
     connect(repository_,&LocalRepository::deepContextSaved,this,&Controller::deepContextSaved);
     connect(repository_,&LocalRepository::dailyGoalReached,this,[this](qint64 elapsed,qint64 goal){emit notice("Daily goal reached!",QString("You have recorded %1 of productive time. Your daily goal is %2.").arg(duration(elapsed),duration(goal)));});
-    connect(&platform_,&PlatformServices::inputReturned,this,&Controller::resumeFromIdle);
+    connect(&platform_,&PlatformServices::inputReturned,this,[this](qint64 time){
+        if(!idleActive_)return;
+        const auto current=observe_();
+        const auto threshold=std::clamp(settings_.value("idleMinutes",10).toInt(),1,120)*60000LL;
+        // An input-sink notification alone must not split a continuous absence.
+        // Validate it against Windows' last-input clock and desktop availability.
+        if(current.state=="locked"||current.idleMs>=threshold){platform_.watchForReturn(true);return;}
+        resumeFromIdle(time);
+    });
 
     connect(repository_,&LocalRepository::activityReport,this,&Controller::activityReport);
     connect(repository_,&LocalRepository::heatmapLoaded,this,&Controller::heatmapLoaded);

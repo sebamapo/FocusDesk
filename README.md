@@ -1,4 +1,4 @@
-# FocusDesk 0.9.1
+# FocusDesk 0.9.2
 
 A Windows C++20 / Qt 6 development build for local activity tracking, focus timers, Google Calendar and Google Tasks. The interface is English. Documents named 0.3–0.8 describe historical releases; use this guide for current behavior.
 
@@ -31,7 +31,7 @@ In Protection, choose **Block distractions (minimize every attempt)** to keep re
 
 Title rules override application categories. Higher priority wins; ties use the lowest rule ID. Choose an example or enter a keyword; wildcard/regex editing remains available. A live explanation identifies the category and rule used for the last external window. Titles are evaluated transiently and never stored. Keystrokes, mouse coordinates, screenshots and page contents are not recorded.
 
-On return from idle time, assign the block, discard it or leave it pending. The timer remains paused until resumed manually. Deleting an additional category moves its references to the core Neutral category without deleting history. The three core categories are protected.
+The idle threshold (for example, 15 minutes) determines when an absence is detected, not how it is split. Three uninterrupted hours away produce one three-hour block and one question on return, including the initial threshold period. Locked/suspended desktop input does not end an absence. Each new return prompts only for the block that just ended; older blocks left for Later stay saved and can be reopened with Classify pending blocks. Deferred blocks do not automatically reopen on application startup. On return from idle time, assign the entire block, discard it or leave it pending. The timer remains paused until resumed manually. Deleting an additional category moves its references to the core Neutral category without deleting history. The three core categories are protected.
 
 ## Google
 

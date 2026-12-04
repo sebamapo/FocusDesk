@@ -95,7 +95,9 @@ void LocalRepository::open() {
     run("UPDATE idle_blocks SET end=MAX(start,last_seen),status='pending' WHERE status='open'");
     loadRules();
     createBackup();
-    emit ready();loadDeepPending();loadDeepContexts();loadPendingIdle();
+    // Previously deferred idle questions stay available on demand; reopening
+    // the app must not start replaying a backlog of modal questions.
+    emit ready();loadDeepPending();loadDeepContexts();
 }
 void LocalRepository::append(QVector<Interval> intervals) {
     if (!db_.isOpen() || intervals.isEmpty()) return;

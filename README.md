@@ -4,6 +4,8 @@ A Windows C++20 / Qt 6 development build for local activity tracking, focus time
 
 ## Install and migrate
 
+**Single-file edition:** `FocusDesk.exe` can be copied and opened on its own. It contains the application, Qt libraries/plugins, Microsoft C++ runtime, and third-party notices/sources. It automatically extracts a versioned runtime into `%LOCALAPPDATA%/FocusDesk/runtime/`, checks SHA-256 hashes before launch, and repairs missing or modified bundled files. No installer wizard, administrator rights, Qt installation, PowerShell or external extractor is needed. The first launch takes longer. Your profile remains in `%LOCALAPPDATA%/FocusDesk`, separate from the replaceable runtime. This is a self-extracting distribution; Qt remains dynamically linked internally.
+
 Run FocusDesk-Setup.exe for a per-user installation, or extract the portable ZIP and keep its executable, DLLs and plugins together. Quit earlier versions through the tray first. The first-run screen offers a fresh profile or import of an earlier FocusDesk **data folder**. Import retains the database, preferences, Calendar queue and Credential Manager identity on this computer. Original profile files remain intact.
 
 The default profile is `%LOCALAPPDATA%/FocusDesk`, separate from program files. `--data-dir` selects a specific profile. Closing the window hides to the tray; Quit stops tracking. Activity capture requires consent and can be paused.
@@ -69,6 +71,15 @@ cmake --install build --prefix C:/FocusDesk-package
 ```
 
 Put Qt runtime DLLs on PATH for tests; GUI suites use the offscreen platform. Compile `installer/FocusDesk.iss` with Inno Setup, passing `/DAppSource=absolute-package-path`. Its `/PORTABLE=1` test mode avoids shortcuts/registry registration. The publisher template is `installer/publisher.example.json`. A release manifest contains `version`, `file`, `sha256`, and, online, an HTTPS `url`; the publisher hosts its feed.
+
+To build the single-file edition from an x64 MSVC developer prompt, run:
+
+```bat
+python installer/build_single_file.py --package C:/FocusDesk-package --output C:/dist/FocusDesk.exe --build-dir build-single-file --crt-dir "C:/path/to/VC/Redist/MSVC/version/x64/Microsoft.VC145.CRT"
+python tests/single_file_smoke.py --exe C:/dist/FocusDesk.exe --work C:/isolated/single-file-test
+```
+
+The bootstrap uses the Windows cabinet API and a static MSVC runtime. Use the redistributable CRT directory corresponding to your MSVC toolchain; the folder name may differ between toolchains. `--single-file-cache <absolute-directory>` overrides the extraction cache, `--single-file-verify` verifies/prepares it without opening the app, and `--single-file-wait` waits for the app and returns its exit code. Other command-line arguments are forwarded with Windows quoting.
 
 Core ownership: `domain.h` defines time/report data; `platform.*` wraps Windows; repositories own worker-thread persistence/reports; `profile_storage.*` handles backups; controllers coordinate capture; `google_calendar.*` handles OAuth/APIs/queues; `google_setup.*` supplies onboarding; `maintenance_widget.*` handles recovery/updates.
 
